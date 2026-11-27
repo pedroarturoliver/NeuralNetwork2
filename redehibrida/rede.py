@@ -179,3 +179,27 @@ def calcular_dh(rede: Rede, X: np.ndarray, Y: np.ndarray, beta: np.ndarray | Non
     Woh = np.where(np.abs(Woh) < 1e-6, np.copysign(1e-6, Woh), Woh)   # evita dividir por ~0
     Dh = ca.Yh + (beta / Woh)[:, None] * E[None, :]
     return Dh, ca, E
+
+
+def importancia_ablacao(rede: Rede, X: np.ndarray, Y: np.ndarray, modo: str | None = None,
+                        detalhes: bool = False):
+    """Importância de cada neurônio da ÚLTIMA camada oculta por ablação (no estado atual da rede).
+
+        EQM_base = EQM da rede como está
+        EQM_j    = EQM com Yh_j = 0 só no cálculo da saída
+        I_j      = max(EQM_j - EQM_base, 0)
+        beta_j   = 0.9 * I_j / soma(I) + 0.1 / n      (uniforme 1/n se soma(I) = 0)
+
+    Devolve (I, beta); com `detalhes=True`, (I, beta, EQM_base, EQM_j).
+    """
+    with np.errstate(over="ignore", invalid="ignore"):
+        ca = rede.forward(X, modo=modo)
+        eqm_base = float(np.mean((Y - ca.Ys.ravel()) ** 2))
+        net_sem = ca.net_o[0][None, :] - rede.Wo[0][:, None] * ca.Yh   # linha j: saída sem o neurônio j
+        eqm_sem = np.mean((Y[None, :] - ativacao_saida(rede.f_saida, net_sem)) ** 2, axis=1)
+    n = len(eqm_sem)
+    I = np.maximum(eqm_sem - eqm_base, 0.0)
+    soma = I.sum()
+    beta = 0.9 * I / soma + 0.1 / n if soma > 0 and np.isfinite(soma) else np.full(n, 1.0 / n)
+    assert np.isclose(beta.sum(), 1.0)
+    return (I, beta, eqm_base, eqm_sem) if detalhes else (I, beta)

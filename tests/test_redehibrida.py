@@ -8,7 +8,8 @@ import pytest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from redehibrida import (Config, Rede, ajustar_polinomio, calcular_dh, carregar_base,  # noqa: E402
-                         gerar_polinomio, inserir_camada, metricas, preparar_base, treinar)
+                         gerar_polinomio, importancia_ablacao, inserir_camada, metricas,
+                         preparar_base, treinar, treinar_paralelo)
 from redehibrida.dados import PASTA_DADOS  # noqa: E402
 
 
@@ -99,6 +100,72 @@ def test_dh_formula(breast):
     assert np.allclose(Dh, esperado)
     # Woh·(Dh - Yh) = E  (a correção reparte exatamente o erro)
     assert np.allclose(r.Wo[0] @ (Dh - ca.Yh), E)
+
+
+def _rede_sigmoide(D, n=8):
+    r = Rede.aleatoria(D.X.shape[1], n, semente=3)
+    for _ in range(100):
+        r.passo(D.X, D.Y)
+    return r
+
+
+@pytest.mark.parametrize("camadas", [0, 1, 2])
+def test_ablacao_beta(breast, camadas):
+    """Sigmoide (camadas=0) e polinômio com 1, 2 e 3 camadas."""
+    r = _rede_sigmoide(breast)
+    if camadas:
+        r, g = _rede_polinomial(breast)
+        for _ in range(camadas - 1):
+            inserir_camada(r, breast.X, breast.Y, g)
+    I, beta = importancia_ablacao(r, breast.X, breast.Y)
+    n = r.n_h
+    assert np.all(I >= 0)
+    assert beta.sum() == pytest.approx(1.0)
+    assert np.all(beta >= 0.1 / n - 1e-12)
+
+
+def test_dh_formula_ablacao(breast):
+    r = _rede_sigmoide(breast)
+    _, beta = importancia_ablacao(r, breast.X, breast.Y)
+    Dh, ca, E = calcular_dh(r, breast.X, breast.Y, beta=beta)
+    assert np.allclose(r.Wo[0] @ (Dh - ca.Yh), E)
+
+
+def test_ablacao_neuronio_sem_peso(breast):
+    r = _rede_sigmoide(breast)
+    r.Wo[0, 2] = 0.0
+    I, beta = importancia_ablacao(r, breast.X, breast.Y)
+    assert I[2] == 0.0
+    assert beta[2] == pytest.approx(0.1 / r.n_h)
+
+
+@pytest.mark.parametrize("modo", ["uniforme", "ablacao"])
+def test_log_dh_fluxo_curto(breast, modo):
+    cfg = Config(n_h=6, max_epocas=400, num_epocas_troca=100, distribuicao_dh=modo, verbose=False)
+    log = treinar(breast, cfg).log_dh
+    assert (log.groupby(["epoca", "evento"]).size() == 6).all()
+    assert sorted(log.epoca.unique()) == [100, 200, 300]
+    assert list(log.groupby("epoca").evento.unique().map(list)) == [["troca"], ["insercao"], ["insercao"]]   # Dh 1x por evento
+    assert log.groupby(["epoca", "evento"]).beta.sum().round(10).eq(1).all()
+    if modo == "uniforme":
+        assert log.importancia.isna().all() and np.allclose(log.beta, 1 / 6)
+
+
+def test_treino_paralelo_independente(breast):
+    """As 3 redes partem dos mesmos pesos e não interferem: cada híbrida treinada junto
+    dá os mesmos números que treinada sozinha."""
+    cfg = Config(n_h=6, max_epocas=400, num_epocas_troca=100, verbose=False)
+    par = treinar_paralelo(breast, cfg)
+    assert list(par) == ["uniforme", "ablacao"]
+    assert par["uniforme"].controle is par["ablacao"].controle
+    for modo, res in par.items():
+        so = treinar(breast, Config(**{**cfg.__dict__, "distribuicao_dh": modo}))
+        assert np.allclose(res.historico.eqm_treino, so.historico.eqm_treino, equal_nan=True)
+        assert res.metricas_principal == so.metricas_principal
+    h = par["uniforme"].historico
+    assert h.eqm_treino_sig_controle.notna().all()                 # controle treina desde a época 1
+    assert h.eqm_treino_sig_controle.iloc[0] == pytest.approx(h.eqm_treino.iloc[0])   # mesmos pesos iniciais
+    assert par["uniforme"].controle.L == 3
 
 
 def test_metricas():

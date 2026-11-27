@@ -54,11 +54,11 @@ print(resumo_metricas(res))    # teste
 |---|---|---|
 | 1 … T | sigmoide | — |
 | T | Dh com os pesos atuais → polinômios grau 1…`max_grau` → grau pelo menor EQM no **ajuste** → os mesmos pesos com sigmoide × polinômio no ajuste: o menor erro define a ativação das próximas T épocas | começa: cópia da principal, só sigmoide |
-| 2T, 3T, … | refaz o polinômio (só com 1 camada) e **insere uma camada** (polinômio decomposto em camadas, com Dh novo). Daí em diante, sempre polinômio | também ganha uma camada (pesos aleatórios) |
+| 2T, 3T, … | Dh calculado **uma vez** com os pesos atuais → **insere uma camada** e escolhe o grau do novo polinômio nessa inserção (grau 1…`max_grau`, menor EQM no ajuste). Daí em diante, sempre polinômio | também ganha uma camada (pesos aleatórios) |
 
 O valor desejado de cada neurônio oculto j é `Dh_j = Yh_j + E / (n · Woh_j)` (erro repartido
 igualmente). As perguntas que o app fazia durante o treino viram opções da `Config`:
-`atualizar_polinomio`, `inserir_camadas` e `max_camadas`.
+`atualizar_polinomio` (só vale nos eventos sem inserção), `inserir_camadas` e `max_camadas`.
 
 ## Dados
 
@@ -83,7 +83,7 @@ Os pesos iniciais **são** iguais aos do MATLAB: `Config(semente=s)` equivale a 
 | Inserção de camada | polinômio ajustado sobre o net da 1ª camada, de antes da 1ª inserção | ajustado sobre a entrada real da nova camada (`xr`) |
 | Derivada com 3+ camadas | expoentes inteiros (aproximada) | regra da cadeia exata |
 | Derivada da saída | sempre 1, mesmo com saída sigmoide/ReLU | a derivada da ativação escolhida |
-| Grau depois da 1ª camada | podia mudar para um grau com erro antigo guardado | fica fixo, só muda quando o polinômio é refeito |
+| Grau depois da 1ª camada | podia mudar para um grau com erro antigo guardado | escolhido em cada inserção, com o Dh daquela inserção |
 | Extrapolação do polinômio | sem limite (explode no teste) | entrada limitada à faixa do ajuste (`limitar_polinomio`) |
 
 Comparando a derivada corrigida com a original em 20 sementes (H10 e H20), os resultados

@@ -10,11 +10,21 @@ import numpy as np
 from .treino import Resultado, config_como_dict, resumo_metricas
 
 
+# Woh = peso da camada de saída no momento do cálculo do Dh (antes do ajuste/inserção)
+_BASE = ["epoca", "evento", "n_camadas", "neuronio", "Woh"]
+_DEPOIS = ["Dh_media", "Dh_min", "Dh_max", "rmse_polinomio", "erro_saida_rms", "parcela_eqm_depois",
+           "EQM_base", "EQM_depois"]
+COLUNAS_DH = {"ablacao": _BASE + ["importancia", "beta"] + _DEPOIS,
+              "uniforme": _BASE + _DEPOIS}
+
+
 def salvar_resultado(res: Resultado, pasta: str, titulo: str | None = None) -> None:
     """Grava em `pasta`:
         historico.csv   EQM por época (rede principal e sigmoide de controle)
         tabela.csv      1 linha por evento (como a tabela do app)
         metricas.csv    métricas no teste das duas redes
+        log_dh.csv      1 linha por neurônio em cada evento de Dh (todas as colunas)
+        dh_<modo>.csv   o mesmo, só com Dh, Woh (e beta na ablação) e o efeito no erro
         config.json     hiperparâmetros usados
         rede.npz        pesos e polinômio da rede principal
         grafico.png     curvas de erro
@@ -22,6 +32,10 @@ def salvar_resultado(res: Resultado, pasta: str, titulo: str | None = None) -> N
     os.makedirs(pasta, exist_ok=True)
     res.historico.to_csv(os.path.join(pasta, "historico.csv"), index=False)
     res.tabela.to_csv(os.path.join(pasta, "tabela.csv"), index=False)
+    res.log_dh.to_csv(os.path.join(pasta, "log_dh.csv"), index=False)
+    modo = res.config.distribuicao_dh
+    if not res.log_dh.empty:
+        res.log_dh[COLUNAS_DH[modo]].to_csv(os.path.join(pasta, f"dh_{modo}.csv"), index=False)
     resumo_metricas(res).to_csv(os.path.join(pasta, "metricas.csv"))
     with open(os.path.join(pasta, "config.json"), "w", encoding="utf-8") as f:
         json.dump(config_como_dict(res.config), f, indent=2, ensure_ascii=False)

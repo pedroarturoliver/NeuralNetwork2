@@ -10,7 +10,7 @@ Evite repetir informações que já foram apresentadas na conversa.
 Não finalize respostas com resumos desnecessários.
 Resolução de Problemas
 Analise o problema antes de propor uma solução.
-Apresente primeiro a solução mais simples e eficiente.
+Apresente primeiro a solução mais simples e eficiente.ze
 Não complique soluções que podem ser resolvidas de maneira simples.
 Explique o motivo de uma alteração somente quando isso agregar valor.
 Não faça alterações fora do escopo solicitado.
